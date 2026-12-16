@@ -1,0 +1,40 @@
+# AGENTS.md — AI Coding Agent Guide for `<ProjectName>`
+
+> Authoritative specification: `docs/SPEC.md`. Whenever anything conflicts, **Tier 1 semantic contracts & immutable history invariants win**.
+
+## 0. Required Reading Before Editing
+- Read `LESSONS.md` for active runtime/architecture pitfalls before changing code.
+- Read the owning subsystem doc under `docs/` before modifying a subsystem, and update it in the same commit if a contract changes.
+
+## 1. Quick Verification Commands (Run After Every Edit)
+```bash
+./scripts/verify.sh --guards-only   # ~1s: static/boundary/doc-link guardrails
+./scripts/verify.sh --fast          # ~10s: guards + deterministic unit/PBT/replay-gate suites
+./scripts/verify.sh                 # full: guards + all tests + release/strict build (0 warnings)
+```
+
+## 2. 3-Tier Exploration & Boundary Policy
+- **Tier 1 — Permanently Frozen (Semantic Contracts & Immutable History)**:
+  - `<Define core domain invariants that must never be silently broken>`
+  - Fail-closed reads & persistence: a failed read/parse means **unknown**, never **empty**.
+  - Single persistence write gateway; zero crash primitives (`panic!`/`unwrap()`/`fatalError`) on external input.
+- **Tier 2 — Explicit Human Approval Required (High-Consequence Boundaries)**:
+  - Adding third-party dependencies, enabling network/telemetry/external APIs, or breaking persisted schemas.
+  - Mechanically guarded in `scripts/verify.sh` Stage 1; update the guard explicitly only after human approval.
+- **Tier 3 — Open Exploration (Product Features & Implementations)**:
+  - Free to iterate and experiment ("add what is valuable, then subtract with judgment and evidence").
+  - Favor clean file/module boundaries and pure-data seams over premature runtime plugin layers.
+
+## 3. Change & Commit Discipline
+- **Fix the class, not the sample**: when fixing a bug, grep for sibling sites of the same pattern and fix all of them in the same change.
+- **Every fix ships with a failing-before-fix test**: add a deterministic regression test (or Stage 1 guard), and anonymize real-world edge cases into `tests/fixtures/replay_gate.json`.
+- **Tag temporary workarounds (`SCAFFOLD`)**: annotate any heuristic patch or SDK/CI workaround with `// [SCAFFOLD(retire: <concrete condition>)] <why>`.
+- **No dead code or Tier-3 deprecations**: delete obsolete Tier 3 code outright — never leave deprecation shims or commented-out blocks (only Tier 1 persisted schemas require backward compatibility).
+- **No `TODO:` / `FIXME:` placeholders**: finish cleanly or tag a concrete `SCAFFOLD` with a retirement condition.
+- **Feed back real traps**: record non-obvious pitfalls in `LESSONS.md`; graduate mechanically enforced rules into the compact index table at the top of `LESSONS.md`.
+
+## 4. Release Sync Checklist (Before Tagging / Shipping)
+1. Bump version metadata and sync `README.md` / `docs/SPEC.md` / `CHANGELOG.md`.
+2. Audit privacy / permission manifests and dependency allowlists.
+3. Pass full `./scripts/verify.sh` (0 warnings) and compare performance against the saved benchmark baseline.
+4. Run visual / E2E audit and complete the real-environment smoke checklist.

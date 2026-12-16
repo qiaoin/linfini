@@ -1,0 +1,24 @@
+# LESSONS.md — Engineering Lessons from Merged Work
+
+> Read this before modifying code. Every entry records a real failure or subtle trap actually encountered in this repository, formatted as **Rule → Why → Evidence → Guard**.
+>
+> **Graduation (Rule of Three)**: If a mistake pattern occurs 3 times or can be mechanically detected, promote it into `AGENTS.md` and `scripts/verify.sh` Stage 1, then compact the entry into the **Graduated Guardrails** table below so agent context stays short and sharp.
+
+---
+
+## Graduated Guardrails (Mechanically Enforced in `scripts/verify.sh` Stage 1)
+
+| # | Hard-Won Rule | Enforced By |
+| --- | --- | --- |
+| **1** | `<Example: Never call unapproved network/telemetry APIs outside the approved gateway.>` | `scripts/verify.sh` Stage 1 |
+
+---
+
+## Active Engineering Lessons (Judgment, Runtime & CI Traps)
+
+### 2. `<Concise title describing the trap>`
+
+- **Rule**: `<Exact imperative rule to follow>`
+- **Why**: `<Root cause and concrete failure mode>`
+- **Evidence**: `<Commit hash or file path where this was diagnosed/fixed>`
+- **Guard**: `<Regression test or audit step that prevents recurrence>`

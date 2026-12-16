@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Portable Stage 1 Static Guardrails Template (from linfini)
+# Adapt SRC_DIRS and DOC_FILES to your project layout.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+SRC_DIRS=("src")
+DOC_FILES=("README.md" "AGENTS.md" "LESSONS.md")
+
+fail() { echo "[FAIL] $1" >&2; exit 1; }
+pass() { echo "[PASS] $1"; }
+
+search_matches() {
+  local pattern="$1"
+  shift
+  python3 - "$pattern" "$@" <<'PY'
+import pathlib, re, sys
+
+pattern = re.compile(sys.argv[1])
+matched = False
+for target in sys.argv[2:]:
+    p = pathlib.Path(target)
+    if not p.exists():
+        continue
+    files = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file())
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if pattern.search(line):
+                print(f"{f.as_posix()}:{lineno}:{line}")
+                matched = True
+sys.exit(0 if matched else 1)
+PY
+}
+
+assert_no_match() {
+  local pattern="$1"
+  local message="$2"
+  shift 2
+  local hits
+  if hits="$(search_matches "$pattern" "$@")"; then
+    echo "$hits" >&2
+    fail "$message"
+  fi
+}
+
+echo "=== Stage 1: Static & Boundary Guardrails ==="
+
+# 1. No TODO:/FIXME: placeholders in source
+assert_no_match '(^|[^A-Za-z0-9_])(TODO|FIXME):' \
+  "TODO:/FIXME: placeholders are forbidden in source (finish cleanly or tag // [SCAFFOLD(retire: ...)])" \
+  "${SRC_DIRS[@]}"
+pass "Zero TODO/FIXME placeholders in source"
+
+# 2. No machine-local file:/// links in docs
+assert_no_match 'file:///' \
+  "Hardcoded machine-local file:/// links are forbidden in repository docs (use relative paths)" \
+  "${DOC_FILES[@]}"
+pass "Zero machine-local file:/// paths in docs"
+
+# 3. SCAFFOLD inventory: every [SCAFFOLD...] tag must carry (retire: ...)
+python3 - "${SRC_DIRS[@]}" <<'PY' || fail "Every [SCAFFOLD...] tag must specify (retire: <condition>)"
+import pathlib, re, sys
+
+any_scaffold = re.compile(r"\[SCAFFOLD\b")
+valid_scaffold = re.compile(r"\[SCAFFOLD\(retire:\s*[^)]+\)\]")
+hits, invalid = [], []
+
+for root_dir in sys.argv[1:]:
+    p = pathlib.Path(root_dir)
+    if not p.exists():
+        continue
+    for path in sorted(f for f in p.rglob("*") if f.is_file()):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if any_scaffold.search(line):
+                if valid_scaffold.search(line):
+                    hits.append(f"  - {path.as_posix()}:{lineno}: {line.strip()}")
+                else:
+                    invalid.append(f"{path.as_posix()}:{lineno}: missing (retire: ...) -> {line.strip()}")
+
+if invalid:
+    for e in invalid:
+        print(e, file=sys.stderr)
+    sys.exit(1)
+
+print(f"[INFO] Active SCAFFOLD workarounds: {len(hits)}")
+for h in hits:
+    print(h)
+PY
+pass "SCAFFOLD inventory & retirement criteria verified"
+
+echo "=== STAGE 1 GUARDS SUCCEEDED ==="
